@@ -135,6 +135,7 @@ modules:
           - patches/realtime-portal.patch
           - patches/xdg-config-home.patch
           - patches/flatpak-integration.patch
+          - patches/desktop-scale.patch
       - type: file
         path: magda-release.json
       - type: file

@@ -2,6 +2,7 @@
 # source                   check the packaging files
 # installed [--realtime]   check the installed app; starts it on the current DISPLAY.
 #                          --realtime also requires real-time priority to have been granted.
+# hidpi                    check its size on a DISPLAY of 192 dpi, with and without a 2x desktop
 set -euo pipefail
 cd "$(dirname "$0")/.."
 id=io.github._0cwa.MAGDA
@@ -86,7 +87,7 @@ starts() {
     sleep 1
   done
   sleep 5
-  cp "$log" check-output/magda.log
+  cp "$log" "check-output/${LOG_NAME:-magda.log}"
   grep -q 'MAGDA is ready' "$log" || { tail -40 "$log" >&2; echo 'MAGDA did not become ready' >&2; exit 1; }
   kill -0 "$pid"
   [[ $(stat -c %Y ~/.config/MAGDA/config.json 2>/dev/null || true) == "$host_config_before" ]] ||
@@ -100,8 +101,29 @@ starts() {
   fi
 }
 
+scale_is() {
+  LOG_NAME=magda-scale-$1.log starts
+  flatpak kill "$id"
+  wait "$pid" || true
+  grep -q "UI scale: $1x" "check-output/magda-scale-$1.log" ||
+    { grep 'UI scale' "check-output/magda-scale-$1.log" >&2; echo "expected MAGDA's own scale to be $1" >&2; exit 1; }
+}
+
+hidpi() {
+  local settings; settings=$(mktemp)
+  scale_is 2.00
+  # JUCE applies this one, and MAGDA must not add its own to it.
+  echo 'Gdk/WindowScalingFactor 2' > "$settings"
+  xsettingsd -c "$settings" &
+  sleep 1
+  scale_is 1.00
+  kill %xsettingsd
+  echo "hidpi: OK"
+}
+
 case ${1:-} in
   source) source_checks ;;
   installed) permissions; libraries; starts "${2:-}" ;;
-  *) sed -n '2,5p' "$0" >&2; exit 2 ;;
+  hidpi) hidpi ;;
+  *) sed -n '2,6p' "$0" >&2; exit 2 ;;
 esac

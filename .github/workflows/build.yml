@@ -73,7 +73,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y flatpak xdg-desktop-portal xdg-desktop-portal-gtk rtkit dbus-user-session \
-            pipewire wireplumber pipewire-pulse xvfb x11-utils
+            pipewire wireplumber pipewire-pulse xvfb x11-utils xsettingsd
           # Ubuntu 24.04 lets only approved programs create user namespaces, which Flatpak's bwrap
           # is once its profile is loaded.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
@@ -97,6 +97,9 @@ jobs:
             systemctl --user import-environment DISPLAY XAUTHORITY
             systemctl --user start xdg-desktop-portal
             bash tests/check.sh installed $REALTIME'
+      - name: Check the size on a 2x desktop
+        run: |
+          xvfb-run -a -s '-screen 0 2880x1800x24 -dpi 192' bash tests/check.sh hidpi
       - uses: actions/upload-artifact@v7
         if: always()
         with:

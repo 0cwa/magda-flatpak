@@ -1,5 +1,6 @@
 name: Publish release
-# One build per change to main. It becomes a GitHub release when it packages a new version, which
+# One build per change to main. It becomes a GitHub release when it packages a new version, or a new
+# "revision" of one in magda-release.json, which
 # https://github.com/0cwa/flatpaks then offers as an update.
 on:
   push:
@@ -33,11 +34,17 @@ jobs:
           set -euo pipefail
           (cd dist && sha256sum -c ./*.sha256)
           version="$(jq -r .version magda-release.json)"
-          if gh release view "v$version" >/dev/null 2>&1; then
-            echo "v$version is already released; nothing to publish."
+          revision="$(jq -r .revision magda-release.json)"
+          tag="v$version" title="MAGDA $version" notes=""
+          if [ "$revision" -gt 1 ]; then
+            tag="$tag-r$revision" title="$title (packaging update $revision)"
+            notes="The same MAGDA with a fix from us: $(git log -1 --format=%s). "
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released; nothing to publish."
             exit 0
           fi
           prerelease=()
           [[ $version == *-* ]] && prerelease=(--prerelease)
-          gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "MAGDA $version" \
-            "${prerelease[@]}" --notes "MAGDA $version, built from source. What changed: https://github.com/Conceptual-Machines/magda-core/releases/tag/v$version"
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "$title" \
+            "${prerelease[@]}" --notes "${notes}MAGDA $version, built from source. What changed: https://github.com/Conceptual-Machines/magda-core/releases/tag/v$version"

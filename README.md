@@ -54,14 +54,15 @@ The first build compiles about 2,600 files and needs roughly 10 GB of disk.
 
 `scripts/update-magda.py [TAG]` pins a release: its commit, submodules, and every archive its CMake build would download. A daily workflow does this for new releases, betas included, and commits only after the result builds and starts.
 
-`patches/` holds the changes MAGDA needs in a sandbox:
+`patches/` holds our changes to MAGDA. All but the last are for the sandbox:
 
 | Patch | Change |
 |---|---|
 | `realtime-portal` | Asks the desktop portal for real-time priority, since rtkit cannot identify sandboxed threads |
 | `xdg-config-home` | Follows `XDG_CONFIG_HOME`, so settings stay in the app's own folder |
 | `flatpak-integration` | Gives MCP clients a command that works from outside, and leaves update prompts to Flatpak |
+| `desktop-scale` | Stops MAGDA from adding its own 2x to a desktop that is already at 2x |
 
-Pushes to main build once and create a GitHub release for each new version, which [0cwa's Flatpaks](https://github.com/0cwa/flatpaks) picks up once this repository is public.
+Pushes to main build once and create a GitHub release for each new version, which [0cwa's Flatpaks](https://github.com/0cwa/flatpaks) picks up within an hour. To release a fix of ours for the same version, raise `revision` in `magda-release.json`.
 
 MAGDA is licensed under GPL-3.0-or-later.
