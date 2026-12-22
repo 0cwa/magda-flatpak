@@ -23,8 +23,11 @@ jobs:
         run: |
           set -euo pipefail
           latest="$(gh api 'repos/Conceptual-Machines/magda-core/releases?per_page=1' --jq '.[0].tag_name')"
-          if [ "$latest" = "$(jq -r .tag magda-release.json)" ]; then
-            echo "$latest is already packaged."
+          current="$(jq -r .tag magda-release.json)"
+          # A fix for an older series can be the latest release. "~" sorts 1.0.0-beta before 1.0.0.
+          newest="$(printf '%s\n' "$current" "$latest" | sed 's/-/~/' | sort -V | tail -1 | sed 's/~/-/')"
+          if [ "$newest" = "$current" ]; then
+            echo "$current is packaged; the latest release is $latest."
             exit 0
           fi
           python3 scripts/update-magda.py "$latest"

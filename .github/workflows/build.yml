@@ -70,6 +70,9 @@ jobs:
           # Ubuntu 24.04 lets only approved programs create user namespaces, which Flatpak's bwrap
           # is once its profile is loaded.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          # rtkit serves people logged in at the machine, which a CI job is not.
+          sudo sed -i 's|<allow_any>no|<allow_any>yes|' /usr/share/polkit-1/actions/org.freedesktop.RealtimeKit1.policy
+          sudo systemctl restart polkit
           sudo loginctl enable-linger "$USER"
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
