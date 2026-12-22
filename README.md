@@ -62,6 +62,6 @@ The first build compiles about 2,600 files and needs roughly 10 GB of disk.
 | `xdg-config-home` | Follows `XDG_CONFIG_HOME`, so settings stay in the app's own folder |
 | `flatpak-integration` | Gives MCP clients a command that works from outside, and leaves update prompts to Flatpak |
 
-Pushes to main build once and create a GitHub release for each new version. To also publish a signed repository, select GitHub Actions as the Pages source, set the secrets `FLATPAK_GPG_PRIVATE_KEY` and `FLATPAK_GPG_KEY_ID`, and set the variable `PUBLISH_FLATPAK_REPO=true`.
+Pushes to main build once and create a GitHub release for each new version, which [0cwa's Flatpaks](https://github.com/0cwa/flatpaks) picks up once this repository is public.
 
 MAGDA is licensed under GPL-3.0-or-later.
