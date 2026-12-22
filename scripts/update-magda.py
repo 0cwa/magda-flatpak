@@ -165,7 +165,7 @@ def main():
 
     (ROOT / "magda-sources.json").write_text(json.dumps(sources, indent=2) + "\n")
     (ROOT / "magda-release.json").write_text(json.dumps(
-        {"tag": tag, "version": tag.removeprefix("v"), "commit": commit,
+        {"tag": tag, "version": tag.removeprefix("v"), "commit": commit, "revision": 1,
          "date": release["published_at"][:10]}, indent=2) + "\n")
     add_release(tag.removeprefix("v"), release["published_at"][:10])
 
