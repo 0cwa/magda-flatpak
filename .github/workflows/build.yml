@@ -21,7 +21,14 @@ jobs:
       options: --privileged
       volumes:
         - /var/lib/flatpak
+        - /usr/local/lib/android:/runner/android
+        - /usr/share/dotnet:/runner/dotnet
+        - /opt/hostedtoolcache/CodeQL:/runner/codeql
     steps:
+      # Some runners have too little free space for the build. These tools of theirs are not used.
+      - run: |
+          find /runner -mindepth 2 -delete
+          df -h .
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
