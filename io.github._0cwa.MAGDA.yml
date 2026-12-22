@@ -1,0 +1,145 @@
+app-id: io.github._0cwa.MAGDA
+# GNOME rather than Freedesktop for WebKitGTK, which plugin editors built on web views load from
+# the host application's runtime. GNOME 51 is Freedesktop 26.08 underneath, so the plugin
+# extensions below match it.
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: MAGDA
+separate-locales: false
+
+# docs/permissions.md explains each of these, and what was left out.
+finish-args:
+  # Windows. JUCE and Linux plugin editors are X11 only, so Wayland sessions use XWayland.
+  - --socket=x11
+  - --share=ipc
+  - --device=dri
+  # Audio and MIDI. The pulseaudio socket also brings /dev/snd: ALSA audio and MIDI hardware.
+  - --socket=pulseaudio
+  - --filesystem=xdg-run/pipewire-0
+  # Model downloads, AI providers, Ableton Link, OSC and the local remote-control API.
+  - --share=network
+  # Projects store absolute paths to samples, and plugins read their content from the home folder.
+  - --filesystem=home
+  - --filesystem=xdg-documents
+  - --filesystem=xdg-music
+  - --filesystem=/media
+  - --filesystem=/run/media
+  - --filesystem=/mnt
+  # Recordings of an unsaved project go to TMPDIR. /tmp is in memory and lost on exit.
+  - --env=TMPDIR=/var/tmp
+  - --env=VST3_PATH=/app/extensions/Plugins/vst3
+  - --env=LV2_PATH=/app/extensions/Plugins/lv2
+
+add-extensions:
+  org.freedesktop.LinuxAudio.Plugins:
+    directory: extensions/Plugins
+    version: '26.08'
+    add-ld-path: lib
+    merge-dirs: lv2;vst3
+    subdirectories: true
+    no-autodownload: true
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - '*.a'
+
+modules:
+  # JUCE opens file dialogs through zenity, which the GNOME runtime lacks.
+  - name: zenity
+    buildsystem: meson
+    config-opts:
+      - -Dwebkitgtk=false
+      - -Dmanpage=false
+    cleanup:
+      - /share/applications
+      - /share/icons
+      - /share/help
+    sources:
+      - type: archive
+        url: https://download.gnome.org/sources/zenity/4.2/zenity-4.2.2.tar.xz
+        sha256: 019186a996096ef4fc356e21577b5673f5baa3a29ac8e3d608b753371c18018d
+
+  # Build-time only: llama.cpp's Vulkan backend. Matches the SDK's Vulkan version.
+  - name: spirv-headers
+    buildsystem: cmake-ninja
+    cleanup:
+      - '*'
+    sources:
+      - type: archive
+        url: https://github.com/KhronosGroup/SPIRV-Headers/archive/29981f65241605e08b0ede4cfeb999fe3b723c6a.tar.gz
+        sha256: 232899f1ad4104fb5bc377b94596c7621575eee62ad9a9e8f929b63a7dd8a7ad
+
+  - name: magda
+    buildsystem: simple
+    build-options:
+      no-debuginfo: true
+      # The SDK's default -g makes this build many gigabytes larger for symbols nothing keeps.
+      cflags: -g0
+      cxxflags: -g0
+    build-commands:
+      # CMake skips a dependency's own patch step when it is given the sources.
+      - cmake -DHTTPLIB_SOURCE_DIR=$PWD/deps/cpp-httplib -DHTTPLIB_PATCH=$PWD/patches/cpp-httplib-websocket-shutdown.patch -P cmake/patch_cpp_httplib.cmake
+      - |
+        version=$(python3 -c 'import json; print(json.load(open("magda-release.json"))["version"])')
+        cmake -B build -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+          -DCMAKE_INSTALL_RPATH='$ORIGIN' \
+          -DCMAKE_PREFIX_PATH=/app \
+          -DMAGDA_BUILD_TESTS=OFF \
+          -DMAGDA_UNRELEASED_FEATURES=OFF \
+          -DMAGDA_LLM_VULKAN=ON \
+          -DMAGDA_FULL_VERSION="$version" \
+          -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+          -DFETCHCONTENT_SOURCE_DIR_LUA=$PWD/deps/lua \
+          -DFETCHCONTENT_SOURCE_DIR_SQLITE3=$PWD/deps/sqlite3 \
+          -DFETCHCONTENT_SOURCE_DIR_LAME=$PWD/deps/lame \
+          -DFETCHCONTENT_SOURCE_DIR_ONNXRUNTIME=$PWD/deps/onnxruntime \
+          -DFETCHCONTENT_SOURCE_DIR_CPP-HTTPLIB=$PWD/deps/cpp-httplib \
+          -DFETCHCONTENT_SOURCE_DIR_WASMTIME=$PWD/deps/wasmtime
+      - cmake --build build -j $FLATPAK_BUILDER_N_JOBS
+      # MAGDA looks for everything it ships beside its own executable.
+      - |
+        artefacts=build/magda/daw/magda_daw_app_artefacts/Release
+        install -d /app/lib/magda /app/bin /app/extensions/Plugins
+        cp -a "$artefacts"/. /app/lib/magda/
+        cp -L build/third_party/onnxruntime/lib/libonnxruntime.so.1 /app/lib/magda/
+        [ -e /app/lib/magda/magda_plugin_scanner ] || install -m755 "$(find build -name magda_plugin_scanner -type f | head -1)" /app/lib/magda/
+        # Changes the host's /etc through pkexec, which a sandbox cannot do.
+        rm -f /app/lib/magda/linux-realtime-setup.sh
+        for needed in MAGDA magda_plugin_scanner magda-mcp libggml-vulkan.so lang/en.json \
+            controllers/profiles controllers/scripts faustlibraries faust_dsp drumkits agents \
+            presets dawproject models/basic_pitch.onnx; do
+          test -e "/app/lib/magda/$needed" || { echo "missing: $needed" >&2; exit 1; }
+        done
+        ln -s ../lib/magda/MAGDA ../lib/magda/magda-mcp /app/bin/
+      # Flatpak exports icons up to 512 pixels; upstream's is 1024.
+      - |
+        for size in 128 256 512; do
+          dir=/app/share/icons/hicolor/${size}x$size/apps
+          install -d "$dir"
+          ffmpeg -v error -i assets/app_icon.png -vf scale=$size:$size:flags=lanczos "$dir/$FLATPAK_ID.png"
+        done
+      - install -Dm644 assets/mgd_doc_icon.png /app/share/icons/hicolor/256x256/mimetypes/$FLATPAK_ID.project.png
+      - install -Dm644 $FLATPAK_ID.desktop -t /app/share/applications
+      - install -Dm644 $FLATPAK_ID.mime.xml /app/share/mime/packages/$FLATPAK_ID.xml
+      - install -Dm644 $FLATPAK_ID.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 LICENSE -t /app/share/licenses/$FLATPAK_ID
+    sources:
+      - magda-sources.json
+      - type: patch
+        paths:
+          - patches/realtime-portal.patch
+          - patches/xdg-config-home.patch
+          - patches/flatpak-integration.patch
+      - type: file
+        path: magda-release.json
+      - type: file
+        path: io.github._0cwa.MAGDA.desktop
+      - type: file
+        path: io.github._0cwa.MAGDA.mime.xml
+      - type: file
+        path: io.github._0cwa.MAGDA.metainfo.xml

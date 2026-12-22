@@ -1,0 +1,89 @@
+diff --git a/magda/engine/exec/RealtimePriority.cpp b/magda/engine/exec/RealtimePriority.cpp
+index d63ed4b..762655a 100644
+--- a/magda/engine/exec/RealtimePriority.cpp
++++ b/magda/engine/exec/RealtimePriority.cpp
+@@ -32,8 +32,24 @@ namespace {
+ 
+ std::atomic<bool> refused{false};
+ 
+-constexpr const char* kService = "org.freedesktop.RealtimeKit1";
+-constexpr const char* kPath = "/org/freedesktop/RealtimeKit1";
++/// Who grants the priority. rtkit identifies a thread by the caller's own process ID, which inside
++/// Flatpak is that of the D-Bus proxy, so there the Realtime portal translates the IDs for it.
++struct Broker {
++    const char* service;
++    const char* path;
++    const char* interface;
++    bool portal;
++};
++
++const Broker& broker() {
++    static const Broker chosen =
++        access("/.flatpak-info", F_OK) == 0
++            ? Broker{"org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
++                     "org.freedesktop.portal.Realtime", true}
++            : Broker{"org.freedesktop.RealtimeKit1", "/org/freedesktop/RealtimeKit1",
++                     "org.freedesktop.RealtimeKit1", false};
++    return chosen;
++}
+ 
+ /// sd-bus's opaque handles and its public error struct, declared here so the build needs no header.
+ struct sd_bus;
+@@ -47,6 +63,7 @@ struct sd_bus_error {
+ /// libsystemd's sd-bus, dlopened so MAGDA runs where it is missing.
+ struct Bus {
+     int (*open_system)(sd_bus**);
++    int (*open_user)(sd_bus**);
+     sd_bus* (*flush_close_unref)(sd_bus*);
+     int (*call_method)(sd_bus*, const char*, const char*, const char*, const char*, sd_bus_error*,
+                        sd_bus_message**, const char*, ...);
+@@ -70,6 +87,7 @@ const Bus* bus() {
+         auto api = std::make_unique<Bus>();
+         const auto complete =
+             bind(library, api->open_system, "sd_bus_open_system") &&
++            bind(library, api->open_user, "sd_bus_open_user") &&
+             bind(library, api->flush_close_unref, "sd_bus_flush_close_unref") &&
+             bind(library, api->call_method, "sd_bus_call_method") &&
+             bind(library, api->get_property_trivial, "sd_bus_get_property_trivial") &&
+@@ -83,8 +101,9 @@ const Bus* bus() {
+ template <typename T>
+ bool property(const Bus& api, sd_bus* connection, const char* name, char type, T& value) {
+     sd_bus_error error;
+-    const auto result =
+-        api.get_property_trivial(connection, kService, kPath, kService, name, &error, type, &value);
++    const auto& to = broker();
++    const auto result = api.get_property_trivial(connection, to.service, to.path, to.interface,
++                                                 name, &error, type, &value);
+     api.error_free(&error);
+     return result >= 0;
+ }
+@@ -108,7 +127,8 @@ int askRtkit(std::int64_t threadId, int priority) {
+         return 0;
+ 
+     sd_bus* connection = nullptr;
+-    if (api->open_system(&connection) < 0)
++    const auto& to = broker();
++    if ((to.portal ? api->open_user(&connection) : api->open_system(&connection)) < 0)
+         return 0;
+     const std::unique_ptr<sd_bus, sd_bus* (*)(sd_bus*)> closer(connection, api->flush_close_unref);
+ 
+@@ -122,9 +142,16 @@ int askRtkit(std::int64_t threadId, int priority) {
+     const auto granted = std::min<std::int32_t>(priority, ceiling);
+     sd_bus_error error;
+     sd_bus_message* reply = nullptr;
+-    const auto result = api->call_method(
+-        connection, kService, kPath, kService, "MakeThreadRealtime", &error, &reply, "tu",
+-        static_cast<std::uint64_t>(threadId), static_cast<std::uint32_t>(granted));
++    const auto result =
++        to.portal
++            ? api->call_method(connection, to.service, to.path, to.interface,
++                               "MakeThreadRealtimeWithPID", &error, &reply, "ttu",
++                               static_cast<std::uint64_t>(getpid()),
++                               static_cast<std::uint64_t>(threadId),
++                               static_cast<std::uint32_t>(granted))
++            : api->call_method(connection, to.service, to.path, to.interface, "MakeThreadRealtime",
++                               &error, &reply, "tu", static_cast<std::uint64_t>(threadId),
++                               static_cast<std::uint32_t>(granted));
+     api->message_unref(reply);
+     api->error_free(&error);
+     return result >= 0 ? granted : 0;

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MAGDA
+GenericName=Digital Audio Workstation
+Comment=Record, arrange and produce music
+Exec=MAGDA %f
+Icon=io.github._0cwa.MAGDA
+Categories=AudioVideo;Audio;Midi;Sequencer;Recorder;
+Keywords=daw;music;midi;synth;recording;production;
+MimeType=application/x-magda-project;
+StartupWMClass=MAGDA

@@ -1,0 +1,35 @@
+diff --git a/magda/daw/core/UpdateChecker.cpp b/magda/daw/core/UpdateChecker.cpp
+index 340fd25..cb2608f 100644
+--- a/magda/daw/core/UpdateChecker.cpp
++++ b/magda/daw/core/UpdateChecker.cpp
+@@ -141,6 +141,11 @@ void UpdateChecker::checkAsync(ResultCallback onResult) {
+ }
+ 
+ bool UpdateChecker::shouldAutoCheck() {
++#if JUCE_LINUX
++    // Flatpak delivers updates; a prompt to download the AppImage would only mislead.
++    if (juce::File("/.flatpak-info").existsAsFile())
++        return false;
++#endif
+     auto& cfg = Config::getInstance();
+     if (!cfg.getAutoCheckUpdates())
+         return false;
+diff --git a/magda/daw/ui/dialogs/settings/ConnectionsSection.cpp b/magda/daw/ui/dialogs/settings/ConnectionsSection.cpp
+index 3bc4375..607e8e8 100644
+--- a/magda/daw/ui/dialogs/settings/ConnectionsSection.cpp
++++ b/magda/daw/ui/dialogs/settings/ConnectionsSection.cpp
+@@ -657,6 +657,14 @@ class McpPage : public TransportPage {
+             "command",
+             haveBridge ? bridge.getFullPathName()
+                        : "/path/to/" + magda::technicalText(magda::TechnicalTextToken::MagdaMcp));
++#if JUCE_LINUX
++        // The bridge's path exists only inside the sandbox; an MCP host starts it through flatpak.
++        if (const auto* flatpakId = std::getenv("FLATPAK_ID"); haveBridge && flatpakId != nullptr) {
++            server->setProperty("command", "flatpak");
++            server->setProperty("args", juce::Array<juce::var>{"run", "--command=magda-mcp",
++                                                               juce::String(flatpakId)});
++        }
++#endif
+         auto* servers = new juce::DynamicObject();
+         servers->setProperty("magda", juce::var(server));
+         auto* root = new juce::DynamicObject();

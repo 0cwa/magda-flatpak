@@ -1,0 +1,36 @@
+diff --git a/magda/daw/core/AppPaths.cpp b/magda/daw/core/AppPaths.cpp
+index 9c9ba2d..3f4650e 100644
+--- a/magda/daw/core/AppPaths.cpp
++++ b/magda/daw/core/AppPaths.cpp
+@@ -150,6 +150,11 @@ juce::File factoryPresetsDir() {
+ }
+ 
+ juce::File alwaysOSDefault() {
++#if JUCE_LINUX
++    // JUCE looks for XDG_CONFIG_HOME in user-dirs.dirs, never in the environment.
++    if (const auto xdg = envVar("XDG_CONFIG_HOME"); juce::File::isAbsolutePath(xdg))
++        return juce::File(xdg).getChildFile("MAGDA");
++#endif
+     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+         .getChildFile("MAGDA");
+ }
+diff --git a/magda/mcp_bridge/main.cpp b/magda/mcp_bridge/main.cpp
+index ec2fd1c..9e19972 100644
+--- a/magda/mcp_bridge/main.cpp
++++ b/magda/mcp_bridge/main.cpp
+@@ -120,8 +120,13 @@ juce::File dataDir() {
+     if (const auto fromEnv = envVar("MAGDA_DATA_DIR"); fromEnv.isNotEmpty())
+         return {fromEnv};
+ 
+-    const auto osDefault = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+-                               .getChildFile("MAGDA");
++    auto osDefault = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
++                         .getChildFile("MAGDA");
++#if JUCE_LINUX
++    // As magda::paths::alwaysOSDefault() does.
++    if (const auto xdg = envVar("XDG_CONFIG_HOME"); juce::File::isAbsolutePath(xdg))
++        osDefault = juce::File(xdg).getChildFile("MAGDA");
++#endif
+ 
+     if (const auto config = osDefault.getChildFile("config.json"); config.existsAsFile()) {
+         juce::var parsed;
