@@ -1,0 +1,71 @@
+name: Track MAGDA releases
+on:
+  schedule:
+    - cron: '37 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: magda-update
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.pin.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: pin
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest="$(gh api 'repos/Conceptual-Machines/magda-core/releases?per_page=1' --jq '.[0].tag_name')"
+          if [ "$latest" = "$(jq -r .tag magda-release.json)" ]; then
+            echo "$latest is already packaged."
+            exit 0
+          fi
+          python3 scripts/update-magda.py "$latest"
+          echo "tag=$latest" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.pin.outputs.tag
+        with:
+          name: candidate
+          path: |
+            magda-release.json
+            magda-sources.json
+            io.github._0cwa.MAGDA.metainfo.xml
+          if-no-files-found: error
+
+  # A release whose code no longer fits patches/ fails here, and main stays on the last good one.
+  verify:
+    needs: prepare
+    if: needs.prepare.outputs.tag
+    uses: ./.github/workflows/build.yml
+    with:
+      candidate: true
+
+  commit:
+    needs: [prepare, verify]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: candidate
+      - env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Package MAGDA $TAG" magda-release.json magda-sources.json io.github._0cwa.MAGDA.metainfo.xml
+          git push origin HEAD:refs/heads/main
+          # Pushes made with GITHUB_TOKEN don't trigger other workflows.
+          gh workflow run publish.yml --ref main

@@ -1,0 +1,143 @@
+name: Publish release and Flatpak repository
+# One build per change to main. It becomes a GitHub release when it packages a new version, and
+# goes to the signed repository on GitHub Pages once PUBLISH_FLATPAK_REPO is set to true.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: magda-publish
+
+env:
+  APP_ID: io.github._0cwa.MAGDA
+  COLLECTION_ID: io.github._0cwa.MAGDA.Repository
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: magda-flatpak-x86_64
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c ./*.sha256)
+          version="$(jq -r .version magda-release.json)"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released; this build only updates the repository."
+            exit 0
+          fi
+          prerelease=()
+          [[ $version == *-* ]] && prerelease=(--prerelease)
+          gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "MAGDA $version" \
+            "${prerelease[@]}" --notes "MAGDA $version, built from source. What changed: https://github.com/Conceptual-Machines/magda-core/releases/tag/v$version"
+
+  repository:
+    needs: build
+    if: vars.PUBLISH_FLATPAK_REPO == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: magda-flatpak-x86_64
+      - name: Import the signing key
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+          FLATPAK_GPG_KEY_ID: ${{ secrets.FLATPAK_GPG_KEY_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$FLATPAK_GPG_PRIVATE_KEY" ] || [ -z "$FLATPAK_GPG_KEY_ID" ]; then
+            echo "Set FLATPAK_GPG_PRIVATE_KEY and FLATPAK_GPG_KEY_ID before publishing." >&2
+            exit 1
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m700 "$GNUPGHOME"
+          printf '%s' "$FLATPAK_GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --export "$FLATPAK_GPG_KEY_ID" | base64 --wrap=0 > "$RUNNER_TEMP/key.b64"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+      - name: Restore repository history
+        id: history
+        uses: actions/cache/restore@v4
+        with:
+          path: site/repo
+          key: magda-flatpak-pages-${{ github.run_id }}
+          restore-keys: magda-flatpak-pages-
+      - name: Add the verified bundle to the signed repository
+        env:
+          KEY_ID: ${{ secrets.FLATPAK_GPG_KEY_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum -c magda-x86_64.flatpak.sha256
+          mkdir -p site
+          [ -f site/repo/config ] || ostree init --repo=site/repo --mode=archive-z2 --collection-id="$COLLECTION_ID"
+          flatpak build-import-bundle --no-update-summary \
+            --gpg-sign="$KEY_ID" --gpg-homedir="$GNUPGHOME" site/repo magda-x86_64.flatpak
+          commit="$(ostree rev-parse --repo=site/repo "app/$APP_ID/x86_64/master")"
+          ostree show --repo=site/repo --list-detached-metadata-keys "$commit" | grep -qx 'ostree.gpgsigs'
+          # Pages holds 1 GB, so keep the current version and the one before it.
+          flatpak build-update-repo --gpg-sign="$KEY_ID" --gpg-homedir="$GNUPGHOME" \
+            --prune --prune-depth=1 --generate-static-deltas \
+            --collection-id="$COLLECTION_ID" --deploy-sideload-collection-id \
+            --title="MAGDA Flatpak" --comment="Unofficial Flatpak repository for MAGDA" \
+            --homepage="https://github.com/$GITHUB_REPOSITORY" --default-branch=master site/repo
+          ostree fsck --repo=site/repo --all
+          test -s site/repo/summary.sig
+          url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+          for kind in flatpakref flatpakrepo; do
+            sed -e "s|@FLATPAK_REPO_URL@|$url|g" -e "s|@GITHUB_REPOSITORY@|$GITHUB_REPOSITORY|g" \
+              -e "s|@GPG_KEY@|$(<"$RUNNER_TEMP/key.b64")|g" "magda.$kind.in" > "site/magda.$kind"
+            ! grep -E '@[A-Z_]+@' "site/magda.$kind"
+          done
+          cat > site/index.html <<HTML
+          <!doctype html>
+          <html lang="en">
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>MAGDA Flatpak repository</title>
+          <h1>MAGDA Flatpak repository</h1>
+          <p><a href="magda.flatpakref">Install MAGDA</a>, or in a terminal:</p>
+          <pre>flatpak install --user $url/magda.flatpakref</pre>
+          <p><a href="https://github.com/$GITHUB_REPOSITORY">About this package</a></p>
+          </html>
+          HTML
+      - uses: actions/cache/save@v4
+        with:
+          path: site/repo
+          key: ${{ steps.history.outputs.cache-primary-key }}
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: repository
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
