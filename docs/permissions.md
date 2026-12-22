@@ -46,7 +46,7 @@ Audio threads need real-time priority to avoid crackling at small buffer sizes. 
 1. Directly, if your account has a real-time limit. This gives priority 80 and works on every distribution.
 2. Through the desktop portal, which passes the request to rtkit with the right process IDs. This gives priority up to 20. MAGDA itself only knows how to ask rtkit directly; `patches/realtime-portal.patch` adds the portal.
 
-**xdg-desktop-portal 1.21.0 to 1.22.1 refuses this for every Flatpak** ([bug](https://github.com/flatpak/xdg-desktop-portal/issues/2169)). Version 1.22.2 fixes it. The portal has offered real-time priority since 1.12, so older distributions than that need the first route.
+**xdg-desktop-portal 1.21.0 to 1.22.1 refuses this for every Flatpak** ([bug](https://github.com/flatpak/xdg-desktop-portal/issues/2169)). Version 1.22.2 fixes it. The portal has offered real-time priority since 1.12, but Ubuntu 22.04's version refuses it too, so it and older distributions need the first route.
 
 MAGDA's Audio & MIDI settings show a notice when neither worked. The setup button there cannot change your system from inside the sandbox. Set the limit up yourself, then log out and in:
 
