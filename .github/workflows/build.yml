@@ -1,0 +1,105 @@
+name: Build and verify Flatpak
+on:
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      candidate:
+        description: Overlay the "candidate" artifact's pins on the checkout
+        type: boolean
+        default: false
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+      volumes:
+        - /var/lib/flatpak
+        - /usr/local/lib/android:/runner/android
+        - /usr/share/dotnet:/runner/dotnet
+        - /opt/hostedtoolcache/CodeQL:/runner/codeql
+    steps:
+      # Some runners have too little free space for the build. These tools of theirs are not used.
+      - run: |
+          find /runner -mindepth 2 -delete
+          df -h .
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        if: inputs.candidate
+        with:
+          name: candidate
+      - run: bash tests/check.sh source
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: magda-x86_64.flatpak
+          manifest-path: io.github._0cwa.MAGDA.yml
+          arch: x86_64
+          upload-artifact: false
+      - run: sha256sum magda-x86_64.flatpak > magda-x86_64.flatpak.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: magda-flatpak-x86_64
+          path: |
+            magda-x86_64.flatpak
+            magda-x86_64.flatpak.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  # A full virtual machine rather than the build container: real-time priority needs systemd,
+  # rtkit and the desktop portal, as on a user's machine.
+  verify:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: magda-flatpak-x86_64
+      - name: Install a desktop's services
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak xdg-desktop-portal xdg-desktop-portal-gtk rtkit dbus-user-session \
+            pipewire wireplumber pipewire-pulse xvfb x11-utils
+          # Ubuntu 24.04 lets only approved programs create user namespaces, which Flatpak's bwrap
+          # is once its profile is loaded.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          # rtkit serves people logged in at the machine, which a CI job is not.
+          sudo sed -i 's|<allow_any>no|<allow_any>yes|' /usr/share/polkit-1/actions/org.freedesktop.RealtimeKit1.policy
+          sudo systemctl restart polkit
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+      - name: Install the bundle
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive ./magda-x86_64.flatpak
+      - name: Check the installed app
+        run: |
+          systemctl --user start pipewire wireplumber pipewire-pulse || true
+          # The portal of Ubuntu 22.04 refuses every sandboxed app.
+          export REALTIME=${{ matrix.os == 'ubuntu-24.04' && '--realtime' || '' }}
+          # Without a display the portal takes longer to start than MAGDA waits for it.
+          xvfb-run -a -s '-screen 0 1600x1000x24' bash -c '
+            systemctl --user import-environment DISPLAY XAUTHORITY
+            systemctl --user start xdg-desktop-portal
+            bash tests/check.sh installed $REALTIME'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: verify-${{ matrix.os }}
+          path: check-output/
+          if-no-files-found: ignore

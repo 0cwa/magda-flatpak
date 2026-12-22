@@ -1,0 +1,43 @@
+name: Publish release
+# One build per change to main. It becomes a GitHub release when it packages a new version, which
+# https://github.com/0cwa/flatpaks then offers as an update.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: magda-publish
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: magda-flatpak-x86_64
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c ./*.sha256)
+          version="$(jq -r .version magda-release.json)"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released; nothing to publish."
+            exit 0
+          fi
+          prerelease=()
+          [[ $version == *-* ]] && prerelease=(--prerelease)
+          gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "MAGDA $version" \
+            "${prerelease[@]}" --notes "MAGDA $version, built from source. What changed: https://github.com/Conceptual-Machines/magda-core/releases/tag/v$version"

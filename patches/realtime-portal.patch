@@ -1,0 +1,106 @@
+diff --git a/magda/engine/exec/RealtimePriority.cpp b/magda/engine/exec/RealtimePriority.cpp
+index d63ed4b..0174817 100644
+--- a/magda/engine/exec/RealtimePriority.cpp
++++ b/magda/engine/exec/RealtimePriority.cpp
+@@ -130,6 +130,91 @@ int askRtkit(std::int64_t threadId, int priority) {
+     return result >= 0 ? granted : 0;
+ }
+ 
++/// GLib's D-Bus client, dlopened like sd-bus. Flatpak's D-Bus proxy drops sd-bus connections before
++/// its version 0.1.6, and Ubuntu 24.04 has 0.1.5.
++struct GBus {
++    void* (*get)(int busType, void* cancellable, void* error);
++    void* (*call)(void* connection, const char* service, const char* path, const char* interface,
++                  const char* method, void* parameters, const void* replyType, int flags,
++                  int timeoutMs, void* cancellable, void* error);
++    void (*set_exit_on_close)(void* connection, int exit);
++    void (*unref)(void* object);
++    void* (*variant)(const char* format, ...);
++    int (*is_of_type)(void* variant, const char* type);
++    void (*unpack)(void* variant, const char* format, ...);
++    void (*variant_unref)(void* variant);
++};
++
++const GBus* gbus() {
++    static const std::unique_ptr<const GBus> loaded = []() -> std::unique_ptr<const GBus> {
++        auto* library = dlopen("libgio-2.0.so.0", RTLD_NOW | RTLD_LOCAL);
++        if (library == nullptr)
++            return nullptr;
++        auto api = std::make_unique<GBus>();
++        const auto complete =
++            bind(library, api->get, "g_bus_get_sync") &&
++            bind(library, api->call, "g_dbus_connection_call_sync") &&
++            bind(library, api->set_exit_on_close, "g_dbus_connection_set_exit_on_close") &&
++            bind(library, api->unref, "g_object_unref") &&
++            bind(library, api->variant, "g_variant_new") &&
++            bind(library, api->is_of_type, "g_variant_is_of_type") &&
++            bind(library, api->unpack, "g_variant_get") &&
++            bind(library, api->variant_unref, "g_variant_unref");
++        return complete ? std::move(api) : nullptr;
++    }();
++    return loaded.get();
++}
++
++/// rtkit identifies a thread by the caller's own process ID, which inside Flatpak is that of the
++/// D-Bus proxy. The Realtime portal translates the sandbox's IDs and passes the request on.
++int askPortal(std::int64_t threadId, int priority) {
++    const auto* api = gbus();
++    if (api == nullptr)
++        return 0;
++    constexpr int kSessionBus = 2;
++    const std::unique_ptr<void, void (*)(void*)> connection(
++        api->get(kSessionBus, nullptr, nullptr), api->unref);
++    if (connection == nullptr)
++        return 0;
++    api->set_exit_on_close(connection.get(), 0);
++
++    constexpr const char* kRealtime = "org.freedesktop.portal.Realtime";
++    const auto call = [&](const char* interface, const char* method, void* parameters) {
++        return std::unique_ptr<void, void (*)(void*)>(
++            api->call(connection.get(), "org.freedesktop.portal.Desktop",
++                      "/org/freedesktop/portal/desktop", interface, method, parameters, nullptr, 0,
++                      -1, nullptr, nullptr),
++            api->variant_unref);
++    };
++    const auto property = [&](const char* name, const char* type, auto& value) {
++        const auto reply = call("org.freedesktop.DBus.Properties", "Get",
++                                api->variant("(ss)", kRealtime, name));
++        if (reply == nullptr)
++            return false;
++        void* boxed = nullptr;
++        api->unpack(reply.get(), "(v)", &boxed);
++        // xdg-desktop-portal 1.14 has these two types swapped.
++        const auto valid = api->is_of_type(boxed, type) != 0;
++        if (valid)
++            api->unpack(boxed, type, &value);
++        api->variant_unref(boxed);
++        return valid;
++    };
++
++    std::int32_t ceiling = 0;
++    std::int64_t maxTime = 0;
++    if (!property("MaxRealtimePriority", "i", ceiling) ||
++        !property("RTTimeUSecMax", "x", maxTime) || ceiling <= 0 || !limitRealtimeTime(maxTime))
++        return 0;
++
++    const auto granted = std::min<std::int32_t>(priority, ceiling);
++    const auto reply = call(kRealtime, "MakeThreadRealtimeWithPID",
++                            api->variant("(ttu)", static_cast<std::uint64_t>(getpid()),
++                                         static_cast<std::uint64_t>(threadId),
++                                         static_cast<std::uint32_t>(granted)));
++    return reply != nullptr ? granted : 0;
++}
++
+ }  // namespace
+ 
+ Grant raise(std::int64_t threadId, int priority) {
+@@ -148,7 +233,8 @@ Grant raise(std::int64_t threadId, int priority) {
+         return grant;
+     }
+ 
+-    grant.priority = askRtkit(threadId, priority);
++    static const bool inFlatpak = access("/.flatpak-info", F_OK) == 0;
++    grant.priority = inFlatpak ? askPortal(threadId, priority) : askRtkit(threadId, priority);
+     grant.viaRtkit = grant.priority > 0;
+     if (grant.priority == 0)
+         refused.store(true, std::memory_order_relaxed);

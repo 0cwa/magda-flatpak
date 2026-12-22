@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github._0cwa.MAGDA</id>
+  <name>MAGDA</name>
+  <summary>Digital audio workstation (unofficial community build)</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github._0cwa">
+    <name>Community contributors (0cwa)</name>
+  </developer>
+  <description>
+    <p>
+      MAGDA is an open source digital audio workstation for recording, arranging and producing music. It hosts VST3 and LV2 plugins, includes its own instruments and effects, and offers optional AI assistance with cloud or local models.
+    </p>
+    <p>
+      This is an unofficial community-maintained Flatpak, built from the source of each upstream release. MAGDA is in beta. Please report packaging problems to 0cwa/magda-flatpak rather than upstream.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github._0cwa.MAGDA.desktop</launchable>
+  <url type="homepage">https://magda.land</url>
+  <url type="help">https://docs.magda.land/</url>
+  <url type="bugtracker">https://github.com/0cwa/magda-flatpak/issues</url>
+  <url type="vcs-browser">https://github.com/0cwa/magda-flatpak</url>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0-beta.4" date="2026-12-21" type="development">
+      <url type="details">https://github.com/Conceptual-Machines/magda-core/releases/tag/v1.0.0-beta.4</url>
+    </release>
+  </releases>
+</component>

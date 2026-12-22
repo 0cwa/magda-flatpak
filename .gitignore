@@ -1,0 +1,7 @@
+.flatpak-builder/
+builddir*/
+repo/
+*.flatpak
+*.flatpak.sha256
+__pycache__/
+check-output/
