@@ -87,7 +87,7 @@ starts() {
     sleep 1
   done
   sleep 5
-  cp "$log" check-output/magda.log
+  cp "$log" "check-output/${LOG_NAME:-magda.log}"
   grep -q 'MAGDA is ready' "$log" || { tail -40 "$log" >&2; echo 'MAGDA did not become ready' >&2; exit 1; }
   kill -0 "$pid"
   [[ $(stat -c %Y ~/.config/MAGDA/config.json 2>/dev/null || true) == "$host_config_before" ]] ||
@@ -102,11 +102,11 @@ starts() {
 }
 
 scale_is() {
-  starts
+  LOG_NAME=magda-scale-$1.log starts
   flatpak kill "$id"
   wait "$pid" || true
-  grep -q "UI scale: $1x" check-output/magda.log ||
-    { grep 'UI scale' check-output/magda.log >&2; echo "expected MAGDA's own scale to be $1" >&2; exit 1; }
+  grep -q "UI scale: $1x" "check-output/magda-scale-$1.log" ||
+    { grep 'UI scale' "check-output/magda-scale-$1.log" >&2; echo "expected MAGDA's own scale to be $1" >&2; exit 1; }
 }
 
 hidpi() {

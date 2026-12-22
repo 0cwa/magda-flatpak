@@ -35,9 +35,10 @@ jobs:
           (cd dist && sha256sum -c ./*.sha256)
           version="$(jq -r .version magda-release.json)"
           revision="$(jq -r .revision magda-release.json)"
-          tag="v$version" title="MAGDA $version"
+          tag="v$version" title="MAGDA $version" notes=""
           if [ "$revision" -gt 1 ]; then
             tag="$tag-r$revision" title="$title (packaging update $revision)"
+            notes="The same MAGDA with a fix from us: $(git log -1 --format=%s). "
           fi
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "$tag is already released; nothing to publish."
@@ -46,4 +47,4 @@ jobs:
           prerelease=()
           [[ $version == *-* ]] && prerelease=(--prerelease)
           gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "$title" \
-            "${prerelease[@]}" --notes "MAGDA $version, built from source. What changed: https://github.com/Conceptual-Machines/magda-core/releases/tag/v$version"
+            "${prerelease[@]}" --notes "${notes}MAGDA $version, built from source. What changed: https://github.com/Conceptual-Machines/magda-core/releases/tag/v$version"
