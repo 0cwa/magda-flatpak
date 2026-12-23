@@ -9,7 +9,6 @@ An unofficial x86_64 Linux package of [MAGDA](https://github.com/Conceptual-Mach
 Download `magda-x86_64.flatpak` from [Releases](https://github.com/0cwa/magda-flatpak/releases), then
 
 ```sh
-flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 flatpak install --user ./magda-x86_64.flatpak
 flatpak run io.github._0cwa.MAGDA
 ```
