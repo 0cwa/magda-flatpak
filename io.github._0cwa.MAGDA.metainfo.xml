@@ -2,25 +2,43 @@
 <component type="desktop-application">
   <id>io.github._0cwa.MAGDA</id>
   <name>MAGDA</name>
-  <summary>Digital audio workstation (unofficial community build)</summary>
+  <summary>Digital audio workstation</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <developer id="io.github._0cwa">
-    <name>Community contributors (0cwa)</name>
+  <developer id="land.magda">
+    <name>Conceptual Machines</name>
   </developer>
   <description>
-    <p>
-      MAGDA is an open source digital audio workstation for recording, arranging and producing music. It hosts VST3 and LV2 plugins, includes its own instruments and effects, and offers optional AI assistance with cloud or local models.
-    </p>
-    <p>
-      This is an unofficial community-maintained Flatpak, built from the source of each upstream release. MAGDA is in beta. Please report packaging problems to 0cwa/magda-flatpak rather than upstream.
-    </p>
+    <p>MAGDA is an open source digital audio workstation for recording, arranging and producing music.</p>
+    <ul>
+      <li>Work in arrangement, session and mix views</li>
+      <li>Put audio and MIDI clips on the same track</li>
+      <li>Edit in a piano roll with pitch bend and MIDI controller lanes</li>
+      <li>Play the built-in instruments and effects, or load VST3 and LV2 plugins</li>
+      <li>Modulate devices with LFOs and macro knobs</li>
+      <li>Ask an optional AI assistant, using a cloud or local model</li>
+    </ul>
+    <p>MAGDA is in beta. This is an unofficial community build.</p>
   </description>
   <launchable type="desktop-id">io.github._0cwa.MAGDA.desktop</launchable>
   <url type="homepage">https://magda.land</url>
-  <url type="help">https://docs.magda.land/</url>
   <url type="bugtracker">https://github.com/0cwa/magda-flatpak/issues</url>
-  <url type="vcs-browser">https://github.com/0cwa/magda-flatpak</url>
+  <url type="help">https://docs.magda.land/</url>
+  <url type="vcs-browser">https://github.com/Conceptual-Machines/magda-core</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Arrange tracks on the timeline</caption>
+      <image>https://0cwa.github.io/flatpaks/screenshots/io.github._0cwa.MAGDA/arrange.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Launch clips and scenes</caption>
+      <image>https://0cwa.github.io/flatpaks/screenshots/io.github._0cwa.MAGDA/session.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Mix the tracks</caption>
+      <image>https://0cwa.github.io/flatpaks/screenshots/io.github._0cwa.MAGDA/mix.png</image>
+    </screenshot>
+  </screenshots>
   <supports>
     <control>pointing</control>
     <control>keyboard</control>
