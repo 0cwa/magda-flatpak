@@ -2,7 +2,7 @@ diff --git a/magda/engine/exec/RealtimePriority.cpp b/magda/engine/exec/Realtime
 index d63ed4b..0174817 100644
 --- a/magda/engine/exec/RealtimePriority.cpp
 +++ b/magda/engine/exec/RealtimePriority.cpp
-@@ -130,6 +130,91 @@ int askRtkit(std::int64_t threadId, int priority) {
+@@ -130,6 +130,94 @@ int askRtkit(std::int64_t threadId, int priority) {
      return result >= 0 ? granted : 0;
  }
  
@@ -65,10 +65,12 @@ index d63ed4b..0174817 100644
 +    const auto property = [&](const char* name, const char* type, auto& value) {
 +        const auto reply = call("org.freedesktop.DBus.Properties", "Get",
 +                                api->variant("(ss)", kRealtime, name));
-+        if (reply == nullptr)
++        if (reply == nullptr || api->is_of_type(reply.get(), "(v)") == 0)
 +            return false;
 +        void* boxed = nullptr;
 +        api->unpack(reply.get(), "(v)", &boxed);
++        if (boxed == nullptr)
++            return false;
 +        // xdg-desktop-portal 1.14 has these two types swapped.
 +        const auto valid = api->is_of_type(boxed, type) != 0;
 +        if (valid)
@@ -80,7 +82,8 @@ index d63ed4b..0174817 100644
 +    std::int32_t ceiling = 0;
 +    std::int64_t maxTime = 0;
 +    if (!property("MaxRealtimePriority", "i", ceiling) ||
-+        !property("RTTimeUSecMax", "x", maxTime) || ceiling <= 0 || !limitRealtimeTime(maxTime))
++        !property("RTTimeUSecMax", "x", maxTime) || ceiling <= 0 || maxTime <= 0 ||
++        !limitRealtimeTime(maxTime))
 +        return 0;
 +
 +    const auto granted = std::min<std::int32_t>(priority, ceiling);
@@ -94,7 +97,7 @@ index d63ed4b..0174817 100644
  }  // namespace
  
  Grant raise(std::int64_t threadId, int priority) {
-@@ -148,7 +233,8 @@ Grant raise(std::int64_t threadId, int priority) {
+@@ -148,7 +236,8 @@ Grant raise(std::int64_t threadId, int priority) {
          return grant;
      }
  
