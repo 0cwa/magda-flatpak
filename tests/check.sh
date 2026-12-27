@@ -66,7 +66,7 @@ libraries() {
     # Loaded by name at run time, so the check above cannot see them.
     python3 -c "
 import ctypes
-for name in (\"libjack.so.0\", \"libsystemd.so.0\", \"libwebkit2gtk-4.1.so.0\", \"libvulkan.so.1\"):
+for name in (\"libjack.so.0\", \"libgio-2.0.so.0\", \"libsystemd.so.0\", \"libwebkit2gtk-4.1.so.0\", \"libvulkan.so.1\"):
     ctypes.CDLL(name)"
     zenity --version >/dev/null'
   echo "libraries: OK"

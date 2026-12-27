@@ -33,3 +33,19 @@ index 3bc4375..607e8e8 100644
          auto* servers = new juce::DynamicObject();
          servers->setProperty("magda", juce::var(server));
          auto* root = new juce::DynamicObject();
+diff --git a/magda/mcp_bridge/main.cpp b/magda/mcp_bridge/main.cpp
+--- a/magda/mcp_bridge/main.cpp
++++ b/magda/mcp_bridge/main.cpp
+@@ -87,6 +87,12 @@ bool isProcessAlive(juce::int64 processId) {
+     CloseHandle(handle);
+     return running;
+ #else
++#if JUCE_LINUX
++    // Each `flatpak run` has its own PID namespace, so the running DAW's PID cannot be
++    // checked with kill(2) from a separately launched bridge. Let the HTTP connection decide.
++    if (access("/.flatpak-info", F_OK) == 0)
++        return true;
++#endif
+     // Signal 0 runs the existence and permission checks without delivering
+     // anything. EPERM means the process is there and belongs to someone else,
+     // which still counts as alive.

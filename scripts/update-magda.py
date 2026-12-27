@@ -20,6 +20,7 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".flatpak-builder" / "downloads"
 REPO = "Conceptual-Machines/magda-core"
+VALID_TAG = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$")
 
 # Windows only, or not reached by the build: nothing on Linux compiles them.
 SKIPPED = re.compile(r"third_party/asiosdk$|third_party/faust/(?!libraries$)")
@@ -125,9 +126,13 @@ def fetched(text, name, **extra):
 
 def main():
     tag = sys.argv[1] if len(sys.argv) > 1 else None
+    if tag is not None and not VALID_TAG.fullmatch(tag):
+        raise SystemExit(f"Unexpected release tag: {tag}")
     release = api(f"repos/{REPO}/releases/tags/{tag}" if tag else f"repos/{REPO}/releases?per_page=1")
     release = release if tag else release[0]
     tag = release["tag_name"]
+    if not VALID_TAG.fullmatch(tag):
+        raise SystemExit(f"Unexpected release tag: {tag}")
     commit = api(f"repos/{REPO}/commits/{tag}")["sha"]
     print(f"{tag} ({commit})", file=sys.stderr)
 
