@@ -8,6 +8,25 @@ cd "$(dirname "$0")/.."
 id=io.github._0cwa.MAGDA
 in_app() { flatpak run --command="$1" "$id" "${@:2}"; }
 
+# Exercise the loader without installing the Flatpak.
+test_linked() (
+  local dir error state
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  ln -s /usr/bin/true "$dir/magda-mcp"
+  sh tests/check-linked.sh "$dir/magda-mcp"
+  rm "$dir/magda-mcp"
+  for state in missing empty; do
+    if [[ $state == empty ]]; then touch "$dir/magda-mcp"; fi
+    if error=$(sh tests/check-linked.sh "$dir/magda-mcp" /usr/bin/true 2>&1); then
+      echo "library check accepted $state magda-mcp" >&2
+      exit 1
+    fi
+    [[ $error == *magda-mcp* ]] || { echo "$error" >&2; exit 1; }
+  done
+  echo "loader: OK (valid, missing and empty magda-mcp)"
+)
+
 source_checks() {
   python3 - <<'PY'
 import json, re, pathlib, xml.etree.ElementTree as ET
@@ -26,6 +45,7 @@ for patch in re.findall(r"patches/\S+", manifest):
     assert patch.startswith("patches/cpp-httplib") or pathlib.Path(patch).is_file(), patch
 PY
   bash -n tests/check.sh
+  if [[ -x /lib64/ld-linux-x86-64.so.2 ]]; then test_linked; fi
   echo "source: OK"
 }
 
@@ -59,16 +79,13 @@ LIST
 libraries() {
   in_app sh -euc '
     cd /app/lib/magda
-    for file in MAGDA magda_plugin_scanner magda-mcp *.so* /app/bin/zenity; do
-      missing=$(LD_TRACE_LOADED_OBJECTS=1 /lib64/ld-linux-x86-64.so.2 "$(readlink -f "$file")" | grep "not found" || true)
-      [ -z "$missing" ] || { echo "$file: $missing" >&2; exit 1; }
-    done
+    sh -s MAGDA magda_plugin_scanner magda-mcp *.so* /app/bin/zenity
     # Loaded by name at run time, so the check above cannot see them.
     python3 -c "
 import ctypes
 for name in (\"libjack.so.0\", \"libgio-2.0.so.0\", \"libsystemd.so.0\", \"libwebkit2gtk-4.1.so.0\", \"libvulkan.so.1\"):
     ctypes.CDLL(name)"
-    zenity --version >/dev/null'
+    zenity --version >/dev/null' < tests/check-linked.sh
   echo "libraries: OK"
 }
 
